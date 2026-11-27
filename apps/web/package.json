@@ -9,13 +9,17 @@
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "openapi:types": "openapi-typescript ../api/openapi.json -o lib/api/schema.d.ts && prettier --write lib/api/schema.d.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "@tabler/icons-react": "^3.44.0",
     "@workspace/ui": "*",
+    "@xyflow/react": "^13.0.3",
     "next": "16.2.6",
     "next-themes": "^0.4.6",
+    "openapi-fetch": "^0.17.0",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
@@ -27,6 +31,7 @@
     "@workspace/eslint-config": "*",
     "@workspace/typescript-config": "*",
     "eslint": "^9",
+    "openapi-typescript": "^7.13.0",
     "typescript": "^5"
   }
 }

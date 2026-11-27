@@ -1,0 +1,14 @@
+{
+  "name": "api",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Thin npm wrapper so turbo can orchestrate the uv-managed FastAPI app next to the web app.",
+  "scripts": {
+    "dev": "uv run fastapi dev",
+    "lint": "uv run ruff check . && uv run ruff format --check .",
+    "format": "uv run ruff check --fix . && uv run ruff format .",
+    "typecheck": "uv run pyright",
+    "test": "node -e \"const r=require('child_process').spawnSync('uv',['run','pytest','-q'],{stdio:'inherit',shell:true});process.exit(r.status===5?0:(r.status??1))\"",
+    "openapi": "uv run python -X utf8 -c \"import json; from app.main import app; open('openapi.json', 'w', encoding='utf-8', newline='\\n').write(json.dumps(app.openapi(), indent=2) + '\\n')\""
+  }
+}
