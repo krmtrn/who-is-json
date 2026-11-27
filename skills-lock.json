@@ -1,6 +1,62 @@
 {
-  "version": 1,
+  "version": 2,
   "skills": {
+    "fal-models-catalog": {
+      "source": "fal-ai-community/skills",
+      "commit": "ca79376d624d244e601f9182fa80b5bf66efec9c",
+      "sourceType": "github",
+      "skillPath": "skills/fal-models-catalog/SKILL.md",
+      "computedHash": "f072cb42cb7a0a4967d7fce5fc868a3d8ad5fb938a8ff9887d48f740b4feff28",
+      "installMode": "copy"
+    },
+    "genmedia": {
+      "source": "fal-ai-community/skills",
+      "commit": "ca79376d624d244e601f9182fa80b5bf66efec9c",
+      "sourceType": "github",
+      "skillPath": "skills/genmedia/SKILL.md",
+      "computedHash": "2dce6007fcabbf4e182628824b1f5b19057176fd68c21eb58472575a64fb9031",
+      "installMode": "copy"
+    },
+    "model-routing": {
+      "source": "fal-ai-community/skills",
+      "commit": "ca79376d624d244e601f9182fa80b5bf66efec9c",
+      "sourceType": "github",
+      "skillPath": "skills/model-routing/SKILL.md",
+      "computedHash": "4f280a89b83173bf48139cdd2a0ad6ce2951953131c116c24a97a041a2fcf117",
+      "installMode": "copy"
+    },
+    "netlify-config": {
+      "source": "netlify/context-and-tools",
+      "commit": "759b1c8d0745e2ef4cccc347bb487bdd75e3cf6f",
+      "sourceType": "github",
+      "skillPath": "skills/netlify-config/SKILL.md",
+      "computedHash": "051768f439097309a46a8b60a665ceff3e6af10be47b142798cef9a53bea9b91",
+      "installMode": "copy"
+    },
+    "netlify-deploy": {
+      "source": "netlify/context-and-tools",
+      "commit": "759b1c8d0745e2ef4cccc347bb487bdd75e3cf6f",
+      "sourceType": "github",
+      "skillPath": "skills/netlify-deploy/SKILL.md",
+      "computedHash": "ccbee4ac84c2cf2e06e2fd6dabffc4f33e41e64b4fe7e3d5d4ec2a409fd6b206",
+      "installMode": "copy"
+    },
+    "netlify-frameworks": {
+      "source": "netlify/context-and-tools",
+      "commit": "759b1c8d0745e2ef4cccc347bb487bdd75e3cf6f",
+      "sourceType": "github",
+      "skillPath": "skills/netlify-frameworks/SKILL.md",
+      "computedHash": "99f9126a210dba3008a61d20657f7b21e80795138aac2948aa8d4ad03432bb46",
+      "installMode": "copy"
+    },
+    "photo-editing": {
+      "source": "fal-ai-community/skills",
+      "commit": "ca79376d624d244e601f9182fa80b5bf66efec9c",
+      "sourceType": "github",
+      "skillPath": "skills/photo-editing/SKILL.md",
+      "computedHash": "4781df0b84c062f3c9ddfbb3c14a6317982a2c86dc5c85aa526867ee7092594e",
+      "installMode": "copy"
+    },
     "semble": {
       "source": "MinishLab/semble",
       "sourceType": "github",
