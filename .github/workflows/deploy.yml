@@ -1,0 +1,177 @@
+name: Deploy
+
+# The web app deploys itself through Netlify's Git integration (no step here).
+# This workflow ships what Netlify cannot: Supabase migrations and the FastAPI Cloud API.
+#
+# Order: ci -> changes -> db -> api -> smoke. Nothing deploys unless ci passed.
+#
+# Never run `fastapi cloud setup-ci` without --secrets-only: it would overwrite this file.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Deploys queue instead of cancelling each other, so a half-finished deploy is never killed.
+# The reusable ci.yml uses its own `ci-` prefixed group, so the two can never deadlock.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: ci
+    uses: ./.github/workflows/ci.yml
+    # A called workflow cannot ask for more than its caller grants. ci.yml needs
+    # pull-requests: read for paths-filter, so it must be granted here or the run fails to start.
+    permissions:
+      contents: read
+      pull-requests: read
+
+  changes:
+    name: changes
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      db: ${{ steps.detect.outputs.db }}
+      api: ${{ steps.detect.outputs.api }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history so any `before` commit of a multi-commit push is available.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect what changed
+        id: detect
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -eu
+          everything=false
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            everything=true
+          elif ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            # First push, or history was rewritten: assume everything changed.
+            everything=true
+          fi
+
+          changed=""
+          if [ "$everything" = "false" ]; then
+            changed="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
+          fi
+
+          db=false
+          api=false
+          if [ "$everything" = "true" ] || printf '%s\n' "$changed" | grep -q '^supabase/migrations/'; then
+            # A migrations folder holding only .gitkeep has nothing to push.
+            if ls supabase/migrations/*.sql >/dev/null 2>&1; then db=true; fi
+          fi
+          if [ "$everything" = "true" ] || printf '%s\n' "$changed" | grep -q '^apps/api/'; then
+            api=true
+          fi
+
+          echo "everything=$everything db=$db api=$api"
+          echo "db=$db" >> "$GITHUB_OUTPUT"
+          echo "api=$api" >> "$GITHUB_OUTPUT"
+
+  db:
+    name: db
+    needs: changes
+    if: needs.changes.outputs.db == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Pinned to the CLI version that generated supabase/config.jsonc.
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.4.0
+      - name: Link the Supabase project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: |
+          if [ -z "$SUPABASE_PROJECT_REF" ]; then
+            echo "::error::Repository variable SUPABASE_PROJECT_REF is not set (Settings -> Secrets and variables -> Actions -> Variables)"
+            exit 1
+          fi
+          supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Apply migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --remote --yes
+
+  api:
+    name: api
+    needs: [changes, db]
+    # `db` is skipped when there are no migrations; that must not block the API deploy.
+    # `changes` succeeding also proves `ci` succeeded (a failed ci skips `changes`).
+    # !cancelled() instead of always(): a cancelled run must not start a deploy.
+    if: >-
+      ${{ !cancelled()
+      && needs.changes.result == 'success'
+      && needs.changes.outputs.api == 'true'
+      && needs.db.result != 'failure'
+      && needs.db.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      deployed: ${{ steps.guard.outputs.active }}
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Same idea as in ci.yml: nothing to deploy until the entrypoint exists.
+      - name: Detect API entrypoint
+        id: guard
+        run: |
+          if [ -f app/main.py ]; then
+            echo "active=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "active=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::apps/api/app/main.py does not exist yet, nothing to deploy"
+          fi
+      # Pinned by commit SHA: setup-uv publishes no floating major tag.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: steps.guard.outputs.active == 'true'
+        with:
+          version: "0.12.17"
+      - name: Deploy to FastAPI Cloud
+        if: steps.guard.outputs.active == 'true'
+        env:
+          FASTAPI_CLOUD_TOKEN: ${{ secrets.FASTAPI_CLOUD_TOKEN }}
+          FASTAPI_CLOUD_APP_ID: ${{ secrets.FASTAPI_CLOUD_APP_ID }}
+        # --no-dev: the dev tools (ruff, pyright, pytest) are not needed to deploy.
+        run: uv run --locked --no-dev fastapi deploy
+
+  smoke:
+    name: smoke
+    needs: api
+    # Only when something was actually deployed and the API URL is configured.
+    if: >-
+      ${{ needs.api.result == 'success'
+      && needs.api.outputs.deployed == 'true'
+      && vars.API_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The app scales to zero, so the first request can be slow: retry for about a minute.
+      - name: Health check
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          curl --fail --silent --show-error \
+            --retry 6 --retry-delay 10 --retry-all-errors \
+            --connect-timeout 10 --max-time 30 \
+            "${API_URL%/}/health"
