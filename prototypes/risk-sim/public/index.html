@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risk analizi</title>
+<style>
+  :root { --text:#1a1a1a; --mute:#6b6b6b; --line:#e3e3e3; --soft:#f6f6f6; --red:#b42318; --amber:#b54708; --green:#067647; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; color:var(--text); background:#fff; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+  p { margin: 0; }
+  .mute { color: var(--mute); }
+  section { border-top: 1px solid var(--line); padding: 22px 0; }
+  section:first-of-type { border-top: 0; }
+  .samples { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr)); gap:8px; }
+  .sample { all:unset; cursor:pointer; border:2px solid transparent; border-radius:6px; overflow:hidden; background:var(--soft); }
+  .sample.on { border-color: var(--text); }
+  .sample img { width:100%; aspect-ratio:4/3; object-fit:cover; display:block; }
+  .sample span { display:block; font-size:12px; padding:4px 6px; color:var(--mute); }
+  .row { display:grid; grid-template-columns: 1fr 160px 1fr auto; gap:8px; margin-top:12px; align-items:center; }
+  @media (max-width: 720px) { .row { grid-template-columns: 1fr; } }
+  select, input[type=text] { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; }
+  input[type=file] { font-size:13px; }
+  button.primary { font:inherit; border:1px solid var(--text); background:var(--text); color:#fff; border-radius:6px; padding:9px 16px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  td, th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align: top; }
+  th { font-weight:500; color:var(--mute); font-size:13px; }
+  td.num { text-align:right; white-space:nowrap; font-variant-numeric: tabular-nums; }
+  .model { font-family: ui-monospace, Consolas, monospace; font-size:12px; color:var(--mute); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:#c8c8c8; }
+  .dot.running { background:var(--amber); animation: pulse 1s infinite; } .dot.done { background:var(--green); } .dot.error { background:var(--red); }
+  @keyframes pulse { 50% { opacity:.3; } }
+  .report video { width:100%; border-radius:6px; background:#000; display:block; }
+  .summary { display:flex; gap:32px; flex-wrap:wrap; margin: 12px 0; }
+  .summary b { display:block; font-size:20px; font-weight:600; }
+  .haz { padding:10px 0; border-bottom:1px solid var(--line); }
+  .haz:last-child { border-bottom:0; }
+  .sev { font-size:12px; font-weight:500; margin-left:6px; }
+  .sev.kritik { color:var(--red); } .sev.orta { color:var(--amber); } .sev.düşük { color:var(--green); }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px,1fr)); gap:12px; }
+  figure { margin:0; }
+  figure img, figure video, figure canvas { width:100%; aspect-ratio:3/2; object-fit:cover; display:block; border-radius:6px; background:#000; }
+  figcaption { font-size:13px; color:var(--mute); margin-top:4px; }
+  .runs { display:flex; flex-wrap:wrap; gap:8px; }
+  .runs button { font:inherit; font-size:13px; background:#fff; border:1px solid #c8c8c8; border-radius:6px; padding:6px 10px; cursor:pointer; }
+  .note { font-size:13px; color:var(--mute); }
+  .note a { color: inherit; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section>
+    <h1>Ortam risk analizi</h1>
+    <p class="mute">Bir ortam fotoğrafı seçin. Olay anı ve önlem alınmış hali üretken modellerle simüle edilir, sonuç seslendirilmiş bir rapor videosu olarak gelir. Müdahale senaryolarında kaza yaşanmadan kurgusal bir öğretmen durdurur ve uyarır.</p>
+  </section>
+
+  <section>
+    <h2>Girdi</h2>
+    <div class="samples" id="samples"></div>
+    <div class="row">
+      <input type="file" id="file" accept="image/*">
+      <select id="scenario"></select>
+      <input type="text" id="ctx" placeholder="Ek bilgi (isteğe bağlı)">
+      <button class="primary" id="go" disabled>Simüle et</button>
+    </div>
+  </section>
+
+  <section id="progress" hidden>
+    <h2>Zincir</h2>
+    <table>
+      <thead><tr><th>Adım</th><th>Model</th><th class="num">Süre</th><th class="num">Maliyet</th></tr></thead>
+      <tbody id="steps"></tbody>
+      <tfoot id="total"></tfoot>
+    </table>
+  </section>
+
+  <section id="result" hidden>
+    <div class="report" id="report"></div>
+    <div class="summary" id="summary"></div>
+    <div id="hazards"></div>
+  </section>
+
+  <section id="media" hidden>
+    <h2>Ara çıktılar</h2>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section>
+    <h2>Önceki simülasyonlar</h2>
+    <div class="runs" id="runs"></div>
+  </section>
+
+  <section>
+    <p class="note" id="sources"></p>
+  </section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let config, picked = null, upload = null, timer = null;
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || "Hata"); return j;
+}
+
+async function init() {
+  config = await api("/api/config");
+  $("scenario").innerHTML = Object.entries(config.scenarios).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+  $("samples").innerHTML = config.samples.map((s) => `<button class="sample" data-f="${s.file}"><img src="/samples/${s.file}" alt=""><span>${s.label}</span></button>`).join("");
+  $("samples").querySelectorAll(".sample").forEach((b) => b.onclick = () => {
+    picked = b.dataset.f; upload = null; $("file").value = "";
+    $("samples").querySelectorAll(".sample").forEach((x) => x.classList.toggle("on", x === b));
+    $("go").disabled = false;
+  });
+  $("sources").innerHTML = "Örnek görseller Wikimedia Commons'tan: " + config.samples.map((s) => `<a href="${s.source}" target="_blank" rel="noopener">${s.label}</a> (${s.license})`).join(", ") + ". Videolar temsili canlandırmadır.";
+  loadRuns();
+}
+
+$("file").onchange = (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image();
+  img.onload = () => {
+    const s = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas"); c.width = img.width * s; c.height = img.height * s;
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    upload = c.toDataURL("image/jpeg", 0.9); picked = null;
+    $("samples").querySelectorAll(".sample").forEach((x) => x.classList.remove("on"));
+    $("go").disabled = false;
+  };
+  img.src = URL.createObjectURL(f);
+};
+
+$("go").onclick = async () => {
+  $("go").disabled = true; $("go").textContent = "Başlatılıyor…";
+  try {
+    const run = await api("/api/runs", { sample: picked, image: upload, scenario: $("scenario").value, context: $("ctx").value });
+    watch(run.id);
+  } catch (e) { alert(e.message); $("go").disabled = false; $("go").textContent = "Simüle et"; }
+};
+
+function watch(id) {
+  clearInterval(timer);
+  const tick = async () => {
+    const run = await api(`/api/runs/${id}`);
+    render(run);
+    if (run.status !== "running") { clearInterval(timer); $("go").disabled = false; $("go").textContent = "Simüle et"; loadRuns(); }
+  };
+  tick(); timer = setInterval(tick, 1500);
+}
+
+const sec = (ms) => ms != null ? (ms / 1000).toFixed(1) + " sn" : "…";
+const usd = (c) => c != null ? "$" + c.toFixed(3) : "";
+
+function render(run) {
+  $("progress").hidden = false;
+  $("steps").innerHTML = run.steps.map((s) => `<tr>
+    <td><span class="dot ${s.status}"></span>${s.name}${s.error ? `<div class="sev kritik">${s.error}</div>` : ""}</td>
+    <td class="model">${s.model}</td>
+    <td class="num">${s.status === "running" ? sec(Date.now() - s.startedAt) : sec(s.ms)}</td>
+    <td class="num">${usd(s.cost)}</td></tr>`).join("");
+  const cost = run.steps.reduce((a, s) => a + (s.cost || 0), 0);
+  const ms = (run.totalMs ?? (Date.now() - run.startedAt));
+  $("total").innerHTML = `<tr><th>${run.status === "done" ? "Toplam" : run.status === "error" ? "Hata: " + (run.error || "") : "Sürüyor"}</th><th></th><th class="num">${sec(ms)}</th><th class="num">${usd(cost)}</th></tr>`;
+
+  if (run.reportVideoUrl) {
+    $("result").hidden = false;
+    if (!$("report").dataset.src || $("report").dataset.src !== run.reportVideoUrl) {
+      $("report").dataset.src = run.reportVideoUrl;
+      $("report").innerHTML = `<video src="${run.reportVideoUrl}" controls playsinline poster="${run.eventImageUrl}"></video>`;
+    }
+  } else { $("result").hidden = !run.hazards; $("report").innerHTML = ""; $("report").dataset.src = ""; }
+  if (run.hazards) {
+    $("result").hidden = false;
+    $("summary").innerHTML = `<div><span class="mute">Rapor</span><b>${run.title || ""}</b></div>
+      <div><span class="mute">Senaryo</span><b>${config.scenarios[run.scenario]}</b></div>
+      <div><span class="mute">Güvenlik skoru</span><b>${run.score ?? "–"} / 100</b></div>`;
+    $("hazards").innerHTML = run.hazards.map((h, i) => `<div class="haz"><b>${i + 1}. ${h.title}</b><span class="sev ${h.severity}">${h.severity}</span>
+      <p>${h.why}</p><p><span class="mute">Önlem:</span> ${h.fix}</p></div>`).join("")
+      + (run.teacher_line ? `<div class="haz"><span class="mute">Öğretmenin uyarısı:</span> “${run.teacher_line}”</div>` : "");
+  }
+
+  const fig = (src, cap, video) => src ? `<figure>${video ? `<video src="${src}" controls muted loop playsinline></video>` : `<img src="${src}" alt="">`}<figcaption>${cap}</figcaption></figure>` : "";
+  const html = [
+    fig(run.imageUrl, "Mevcut durum (girdi)"),
+    run.maskUrls?.length ? `<figure><canvas class="overlay" data-src="${run.imageUrl}" data-masks="${run.maskUrls.join("|")}"></canvas><figcaption>Riskli nesne: ${run.maskTarget} (${run.maskUrls.length} adet) · SAM 3</figcaption></figure>` : "",
+    fig(run.startImageUrl, "Kurgusal çocuk eklendi · Nano Banana 2.1 Edit"),
+    fig(run.eventImageUrl, run.talkImageUrl ? "Müdahale anı · Nano Banana 2.1 Edit" : "Olay anı · Nano Banana 2.1 Edit"),
+    fig(run.talkImageUrl, "Öğretmen kameraya dönüyor · Nano Banana 2.1 Edit"),
+    fig(run.fixImageUrl, "Önlem alınmış hali · Nano Banana 2.1 Edit"),
+    fig(run.safeEndImageUrl, "Önlemli son kare · Nano Banana 2.1 Edit"),
+    fig(run.eventVideoUrl, run.talkVideoUrl ? "Müdahale videosu · H3 Max (ilk + son kare)" : "Olay videosu · H3 Max (ilk + son kare)", true),
+    run.talkVideoUrl ? `<figure><video src="${run.talkVideoUrl}" controls loop playsinline></video><figcaption>Uyarı · H3 Max dudak senkronu + MiniMax TTS</figcaption></figure>` : "",
+    fig(run.safeVideoUrl, "Önlemle aynı olay · H3 Max", true),
+  ].join("");
+  $("media").hidden = !html;
+  if ($("grid").dataset.html !== html) { $("grid").dataset.html = html; $("grid").innerHTML = html; $("grid").querySelectorAll("canvas.overlay").forEach(drawOverlay); }
+}
+
+// SAM maskelerini orijinal fotoğrafın üzerine yarı saydam kırmızı olarak bindir
+const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = no; i.src = src; });
+async function drawOverlay(cv) {
+  const base = await loadImg(cv.dataset.src);
+  cv.width = base.naturalWidth; cv.height = base.naturalHeight;
+  const ctx = cv.getContext("2d");
+  ctx.drawImage(base, 0, 0);
+  const img = ctx.getImageData(0, 0, cv.width, cv.height);
+  const tmp = document.createElement("canvas"); tmp.width = cv.width; tmp.height = cv.height;
+  const tctx = tmp.getContext("2d");
+  for (const url of cv.dataset.masks.split("|")) {
+    const m = await loadImg(url);
+    tctx.clearRect(0, 0, tmp.width, tmp.height); tctx.drawImage(m, 0, 0, tmp.width, tmp.height);
+    const md = tctx.getImageData(0, 0, tmp.width, tmp.height).data;
+    for (let p = 0; p < md.length; p += 4) {
+      if (md[p] > 127) { img.data[p] = img.data[p] * 0.45 + 220 * 0.55; img.data[p + 1] *= 0.45; img.data[p + 2] *= 0.45; }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+async function loadRuns() {
+  const runs = await api("/api/runs");
+  $("runs").innerHTML = runs.map((r) => `<button data-id="${r.id}">${r.title || r.sample || "Yükleme"} · ${config.scenarios[r.scenario] || ""}</button>`).join("") || `<p class="mute">Henüz yok.</p>`;
+  $("runs").querySelectorAll("button").forEach((b) => b.onclick = () => { watch(b.dataset.id); $("progress").scrollIntoView({ behavior: "smooth" }); });
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+[
+  {
+    "file": "kres-early.jpg",
+    "label": "Anaokulu sınıfı",
+    "source": "https://commons.wikimedia.org/wiki/File:Early_Learning_Environment.jpg",
+    "license": "CC BY-SA 4.0"
+  },
+  {
+    "file": "santiye-tayvan.jpg",
+    "label": "İskeleli şantiye (Tayvan)",
+    "source": "https://commons.wikimedia.org/wiki/File:Scaffolding_at_a_Building_construction_site_in_Taiwan_2008-01-11.jpg",
+    "license": "CC BY 2.0"
+  },
+  {
+    "file": "santiye-tugla.jpg",
+    "label": "Tuğla ve briket istifi",
+    "source": "https://commons.wikimedia.org/wiki/File:Stacks_of_red_bricks_and_concrete_blocks_at_a_construction_site_during_the_day_in_an_urban_environment.jpg",
+    "license": "CC BY 2.0"
+  },
+  {
+    "file": "santiye-iskelet.jpg",
+    "label": "Cephe iskelesi",
+    "source": "https://commons.wikimedia.org/wiki/File:A_building_frame_with_scaffolding_at_a_construction_site_with_blue_sky_in_background.jpg",
+    "license": "CC BY 2.0"
+  }
+]
